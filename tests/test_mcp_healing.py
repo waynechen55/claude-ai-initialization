@@ -97,6 +97,17 @@ def doctor(ctx):
     return EntryDoctor(ctx, McpWriter(ctx), CandidateVerifier(ctx))
 
 
+def fail_entry_starts(monkeypatch) -> None:
+    def exited(*args, **kwargs):
+        return Handshake(
+            ok=False,
+            transport=Transport.STDIO,
+            error="process exited with rc=1: simulated startup failure",
+        )
+
+    monkeypatch.setattr(CandidateVerifier, "verify_as_written", exited)
+
+
 # --------------------------------------------------------------------------- #
 # the deterministic half -- which is also what --no-agent gets
 # --------------------------------------------------------------------------- #
@@ -130,7 +141,8 @@ def test_a_missing_variable_is_declared_and_re_proved(ctx, tmp_path) -> None:
     assert healing.entry["env"]["NEEDED"] == "yes"
 
 
-def test_a_repair_that_does_not_help_is_recorded_and_discarded(ctx) -> None:
+def test_a_repair_that_does_not_help_is_recorded_and_discarded(ctx, monkeypatch) -> None:
+    fail_entry_starts(monkeypatch)
     candidate = Candidate(
         kind="stdio",
         name="dies",
@@ -164,8 +176,9 @@ def test_nothing_launchable_is_not_a_verdict(ctx) -> None:
     assert healing.ok and healing.tested is False
 
 
-def test_healing_can_be_switched_off(ctx) -> None:
+def test_healing_can_be_switched_off(ctx, monkeypatch) -> None:
     ctx.settings.set("mcp.healing.enabled", False)
+    fail_entry_starts(monkeypatch)
     candidate = Candidate(kind="stdio", name="d", transport=Transport.STDIO, command=["/bin/false"])
     healing = doctor(live(ctx)).examine(candidate, "d")
     # The repairs are off; the question is not. An entry that does not start
@@ -267,7 +280,7 @@ def stage_with(candidate) -> StageOutcome:
     return stage
 
 
-def test_a_candidate_that_cannot_start_does_not_settle_its_stage(ctx) -> None:
+def test_a_candidate_that_cannot_start_does_not_settle_its_stage(ctx, monkeypatch) -> None:
     """The whole reason this moved out of publish.
 
     At publish the descent was over, so an entry that would never start still
@@ -276,6 +289,7 @@ def test_a_candidate_that_cannot_start_does_not_settle_its_stage(ctx) -> None:
     """
     from initialize_claude_ai.mcp_auto_discovery.traditional import TraditionalPipeline
 
+    fail_entry_starts(monkeypatch)
     candidate = Candidate(
         kind="stdio",
         name="dies",
@@ -441,7 +455,8 @@ def test_the_evidence_is_only_gathered_when_it_is_needed(ctx, tmp_path) -> None:
     assert healing.ok and healing.files == []
 
 
-def test_it_reaches_the_report(ctx) -> None:
+def test_it_reaches_the_report(ctx, monkeypatch) -> None:
+    fail_entry_starts(monkeypatch)
     candidate = Candidate(
         kind="stdio",
         name="dies",
